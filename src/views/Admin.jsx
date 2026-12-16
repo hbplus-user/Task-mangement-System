@@ -310,7 +310,28 @@ function Verticals() {
     <div className="card">
       {s.verticals.map((v) => (
         <div key={v.id} className="list-row">
-          <Pill className="sm">{v.key}</Pill>
+          <input
+            className="input sm"
+            style={{ width: 80 }}
+            title="Short code used in new task IDs (e.g. DEL-01). Existing IDs don't change."
+            defaultValue={v.key}
+            maxLength={4}
+            onBlur={(e) => {
+              const k = e.target.value.trim().toUpperCase();
+              if (!k || k === v.key) return (e.target.value = v.key);
+              if (s.verticals.some((y) => y.id !== v.id && y.key === k)) {
+                e.target.value = v.key;
+                return toast('That code is taken by another vertical.', 'error');
+              }
+              commit((st) => {
+                const x = st.verticals.find((y) => y.id === v.id);
+                st.activity.push({ id: uid('a'), ts: now(), userId: me, itemId: null, action: 'Vertical code changed', from: x.key, to: k });
+                x.key = k;
+              });
+              e.target.value = k;
+              toast(`New ${v.name} tasks will be numbered ${k}-01, ${k}-02… Existing IDs stay as they are.`);
+            }}
+          />
           <input
             className="input sm"
             style={{ maxWidth: 260 }}
