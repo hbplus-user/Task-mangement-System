@@ -60,6 +60,7 @@ export default function TaskForm({ onClose, edit = null, preset = {} }) {
           goalLinks: [],
           links: [],
           checklistText: '',
+          newChecklist: [{ id: uid('k'), text: '', done: false }],
           private: false,
           pinned: false,
           freq: 'weekly',
@@ -168,7 +169,7 @@ export default function TaskForm({ onClose, edit = null, preset = {} }) {
       contributors: f.contributors,
       goalLinks: f.goalLinks,
       links: f.links.filter((l) => l.url),
-      checklist: f.checklistText.split('\n').map((x) => x.trim()).filter(Boolean),
+      checklist: f.newChecklist.map((c) => c.text.trim()).filter(Boolean),
       private: f.private,
       pinned: f.pinned,
       cycleLength: f.cycleLength,
@@ -289,23 +290,13 @@ export default function TaskForm({ onClose, edit = null, preset = {} }) {
           </Field>
         )}
         {!isEdit && (['project', 'stream'].includes(f.type) ? f.containerProgress : f.progressMethod) === 'checklist' && (
-          <Field label="Checklist (one item per line)" className="full">
-            <textarea className="input" value={f.checklistText} onChange={(e) => set('checklistText', e.target.value)} />
+          <Field label="Checklist" className="full" hint="Press Enter to add the next item · Backspace on an empty item removes it.">
+            <ChecklistInput items={f.newChecklist} onChange={(v) => set('newChecklist', v)} />
           </Field>
         )}
         {isEdit && (
-          <Field label="Checklist" className="full">
-            {f.checklist.map((c, i) => (
-              <div key={c.id} className="row">
-                <input className="input sm" value={c.text} onChange={(e) => set('checklist', f.checklist.map((x, j) => (j === i ? { ...x, text: e.target.value } : x)))} />
-                <button className="btn xs ghost" onClick={() => set('checklist', f.checklist.filter((_, j) => j !== i))}>
-                  Remove
-                </button>
-              </div>
-            ))}
-            <button className="btn xs" onClick={() => set('checklist', [...f.checklist, { id: uid('k'), text: '', done: false }])}>
-              + Item
-            </button>
+          <Field label="Checklist" className="full" hint="Press Enter to add the next item · Backspace on an empty item removes it.">
+            <ChecklistInput items={f.checklist} onChange={(v) => set('checklist', v)} />
           </Field>
         )}
         {f.type === 'recurring' && (
@@ -517,6 +508,57 @@ export function DescInput({ value, onChange, placeholder = 'What does done look 
         <span className="tiny muted">{points ? 'Enter adds a new point · Enter on an empty point ends the list' : 'Write a summary · switch to Points for a bullet list'}</span>
       </div>
       <textarea ref={ref} className="input" rows={points ? 5 : 3} value={value} onChange={(e) => onChange(e.target.value)} onKeyDown={onKeyDown} placeholder={placeholder} />
+    </div>
+  );
+}
+
+/* Checklist editor: one row per item. Enter adds the next item; Backspace on an empty one removes it. */
+export function ChecklistInput({ items, onChange }) {
+  const refs = React.useRef({});
+  const focusId = React.useRef(null);
+  React.useLayoutEffect(() => {
+    if (focusId.current && refs.current[focusId.current]) {
+      refs.current[focusId.current].focus();
+      focusId.current = null;
+    }
+  });
+  const list = items.length ? items : [{ id: uid('k'), text: '', done: false }];
+  const setText = (i, text) => onChange(list.map((x, j) => (j === i ? { ...x, text } : x)));
+  const addAfter = (i) => {
+    const n = { id: uid('k'), text: '', done: false };
+    focusId.current = n.id;
+    onChange([...list.slice(0, i + 1), n, ...list.slice(i + 1)]);
+  };
+  const remove = (i) => {
+    if (list.length === 1) return onChange([{ ...list[0], text: '' }]);
+    focusId.current = list[Math.max(0, i - 1)].id;
+    onChange(list.filter((_, j) => j !== i));
+  };
+  return (
+    <div className="stack-sm">
+      {list.map((c, i) => (
+        <div key={c.id} className="row" style={{ gap: 8 }}>
+          <span className="muted" style={{ width: 18, textAlign: 'center' }}>{c.done ? '☑' : '☐'}</span>
+          <input
+            ref={(el) => (refs.current[c.id] = el)}
+            className="input sm grow"
+            placeholder={i === 0 ? 'First item — press Enter for the next' : 'Next item'}
+            value={c.text}
+            onChange={(e) => setText(i, e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault();
+                addAfter(i);
+              } else if (e.key === 'Backspace' && c.text === '' && list.length > 1) {
+                e.preventDefault();
+                remove(i);
+              }
+            }}
+          />
+          <button className="btn xs ghost" title="Remove item" onClick={() => remove(i)}>✕</button>
+        </div>
+      ))}
+      <button className="btn xs" style={{ alignSelf: 'flex-start' }} onClick={() => addAfter(list.length - 1)}>+ Item</button>
     </div>
   );
 }

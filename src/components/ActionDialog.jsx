@@ -117,6 +117,18 @@ export default function ActionDialog({ item, action, onClose, onDone, preset = {
                 {c.text}
               </label>
             ))}
+            <input
+              className="input sm mt-sm"
+              placeholder="Add an item — press Enter"
+              onKeyDown={(e) => {
+                if (e.key !== 'Enter') return;
+                e.preventDefault();
+                const text = e.currentTarget.value.trim();
+                if (!text) return;
+                set('checklist', [...f.checklist, { id: `k${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`, text, done: false }]);
+                e.currentTarget.value = '';
+              }}
+            />
           </div>
         </Field>
       )}

@@ -64,7 +64,8 @@ export default function TeamView() {
   const reviews = s.items.filter((i) => i.status === 'in_review' && i.reviewerId === me);
   const masked = (i) => !canSeeFull(s, me, i);
   // Team tasks (List / Kanban / Calendar): one person or everyone in scope, by deadline period.
-  const shown = who ? [who] : people;
+  // A picked person outside the current vertical filter falls back to everyone shown.
+  const shown = who && people.includes(who) ? [who] : people;
   const teamTasks = work
     .filter((i) => shown.includes(i.ownerId) && inPeriod(i, period, t))
     .filter((i) => (state === 'open' ? !['closed', 'cancelled', 'skipped'].includes(i.status) : state === 'done' ? i.status === 'closed' : true))

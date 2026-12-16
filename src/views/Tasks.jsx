@@ -226,8 +226,19 @@ export default function TasksView({ initialView }) {
   const [creating, setCreating] = useState(false);
   const [q, setQ] = useState('');
   const [period, setPeriod] = useState(query.period || 'all');
-  const [fl, setFl] = useState({ role: 'any', type: 'any', vertical: 'any', size: 'any', impact: 'any', deadline: 'any', project: 'any', sort: 'deadline' });
+  const NO_FILTERS = { role: 'any', type: 'any', vertical: 'any', size: 'any', impact: 'any', deadline: 'any', project: 'any', sort: 'deadline' };
+  const [fl, setFl] = useState(NO_FILTERS);
   const setF = (k, v) => setFl((x) => ({ ...x, [k]: v }));
+  const activeFilters = Object.keys(NO_FILTERS).filter((k) => k !== 'sort' && fl[k] !== 'any').length + (q ? 1 : 0);
+  const clearFilters = () => {
+    setFl(NO_FILTERS);
+    setQ('');
+  };
+  // Role filter: does this task match the role picked?
+  const roleMatch = (i) => {
+    if (fl.role === 'contributor') return (i.contributors || []).includes(me);
+    return { owner: i.ownerId, assignee: i.assigneeId, creator: i.creatorId, reviewer: i.reviewerId }[fl.role] === me;
+  };
   const t = now();
 
   const mineAll = useMemo(
@@ -238,11 +249,13 @@ export default function TasksView({ initialView }) {
     [s, me]
   );
   const inTab = (i, key) => {
-    const doer = i.ownerId === me || i.assigneeId === me;
+    // With a role picked (e.g. "I review"), the tabs follow that role instead of only what you do yourself.
+    const doer = fl.role !== 'any' ? roleMatch(i) : i.ownerId === me || i.assigneeId === me;
+    const containersOk = fl.type === 'project' || fl.type === 'stream';
     const f = flagsOf(s, i, t);
     switch (key) {
       case 'doing':
-        return doer && ['open', 'in_progress'].includes(i.status) && i.type !== 'project' && i.type !== 'stream';
+        return doer && ['open', 'in_progress'].includes(i.status) && (containersOk || (i.type !== 'project' && i.type !== 'stream'));
       case 'waiting':
         return (
           (i.status === 'awaiting' && i.ownerId === me && !i.declined) ||
@@ -256,34 +269,34 @@ export default function TasksView({ initialView }) {
       case 'overdue':
         return doer && f.overdue;
       case 'done':
-        return i.ownerId === me && ['closed', 'cancelled', 'skipped'].includes(i.status);
+        return (fl.role !== 'any' ? roleMatch(i) : i.ownerId === me) && ['closed', 'cancelled', 'skipped'].includes(i.status);
       default:
         return true;
     }
   };
   const pool = s.items.filter((i) => i.blockedBy === me && i.status === 'blocked' && !mineAll.includes(i));
   const all = [...mineAll, ...pool].filter((i) => inPeriod(i, period, t));
-  const counts = Object.fromEntries(TABS.map(([k]) => [k, all.filter((i) => inTab(i, k)).length]));
-  const projects = s.items.filter((i) => i.type === 'project' || i.type === 'stream');
-
-  let list = all.filter((i) => inTab(i, view === 'kanban' && tab !== 'done' ? (tab === 'all' ? 'all' : tab) : tab));
-  if (view === 'kanban') list = all.filter((i) => (i.ownerId === me || i.assigneeId === me || i.reviewerId === me) && !['cancelled', 'skipped'].includes(i.status) && (i.status !== 'closed' || t - (i.closedAt || 0) < 14 * DAY));
-  list = list.filter((i) => {
-    if (q && !`${i.key} ${i.title}`.toLowerCase().includes(q.toLowerCase())) return false;
-    if (fl.role !== 'any') {
-      const r = { owner: i.ownerId, assignee: i.assigneeId, creator: i.creatorId, reviewer: i.reviewerId }[fl.role];
-      if (fl.role === 'contributor' ? !(i.contributors || []).includes(me) : r !== me) return false;
-    }
+  const passes = (i) => {
+    if (q && !`${i.key} ${i.title} ${i.desc || ''}`.toLowerCase().includes(q.trim().toLowerCase())) return false;
+    if (fl.role !== 'any' && !roleMatch(i)) return false;
     if (fl.type !== 'any' && i.type !== fl.type) return false;
     if (fl.vertical !== 'any' && i.vertical !== fl.vertical) return false;
     if (fl.size !== 'any' && i.size !== fl.size) return false;
     if (fl.impact !== 'any' && i.impact !== +fl.impact) return false;
-    if (fl.project !== 'any' && projectOf(s, i)?.id !== fl.project) return false;
-    if (fl.deadline === 'week' && !(i.currentDeadline && i.currentDeadline - t < 7 * DAY && i.currentDeadline >= t)) return false;
+    // A project / stream filter shows the project itself and everything inside it.
+    if (fl.project !== 'any' && i.id !== fl.project && projectOf(s, i)?.id !== fl.project) return false;
+    if (fl.deadline === 'week' && !(i.currentDeadline && i.currentDeadline >= t && i.currentDeadline - t < 7 * DAY)) return false;
     if (fl.deadline === 'overdue' && !flagsOf(s, i, t).overdue) return false;
-    if (fl.deadline === 'month' && !(i.currentDeadline && i.currentDeadline - t < 30 * DAY)) return false;
+    if (fl.deadline === 'month' && !(i.currentDeadline && i.currentDeadline >= t && i.currentDeadline - t < 30 * DAY)) return false;
     return true;
-  });
+  };
+  const filtered = all.filter(passes);
+  // Tab counts follow the filters, so you can see which tab the matches are in.
+  const counts = Object.fromEntries(TABS.map(([k]) => [k, filtered.filter((i) => inTab(i, k)).length]));
+  const projects = s.items.filter((i) => (i.type === 'project' || i.type === 'stream') && !['cancelled'].includes(i.status));
+
+  let list = filtered.filter((i) => inTab(i, tab));
+  if (view === 'kanban') list = filtered.filter((i) => (fl.role !== 'any' || i.ownerId === me || i.assigneeId === me || i.reviewerId === me) && !['cancelled', 'skipped'].includes(i.status) && (i.status !== 'closed' || t - (i.closedAt || 0) < 14 * DAY));
   list.sort((a, b) => {
     if (fl.sort === 'priority') return priorityOf(s, b) - priorityOf(s, a);
     if (fl.sort === 'impact') return b.impact - a.impact || (a.currentDeadline || 9e15) - (b.currentDeadline || 9e15);
@@ -344,13 +357,28 @@ export default function TasksView({ initialView }) {
             {sel('deadline', [['any', 'Any deadline'], ['overdue', 'Overdue'], ['week', 'Next 7 days'], ['month', 'Next 30 days']])}
             {sel('project', [['any', 'Any project'], ...projects.map((p) => [p.id, p.title])])}
             {sel('sort', [['deadline', 'Sort: deadline'], ['priority', 'Sort: priority'], ['impact', 'Sort: impact']])}
+            {activeFilters > 0 && (
+              <button className="btn xs ghost" onClick={clearFilters}>
+                Clear {activeFilters} filter{activeFilters > 1 ? 's' : ''} ✕
+              </button>
+            )}
           </div>
           {view === 'kanban' ? (
             <Kanban items={list} />
           ) : (
             <div className="card" style={{ padding: '8px 16px' }}>
               {list.length === 0 ? (
-                <Empty>{period !== 'all' ? `No tasks ${periodHint(period)}.` : tab === 'waiting' ? 'Nothing waiting on you. 🌿' : 'No tasks here.'}</Empty>
+                <Empty>
+                  {activeFilters > 0 && filtered.length > 0
+                    ? `No matches in this tab — ${filtered.length} ${filtered.length === 1 ? 'match is' : 'matches are'} in other tabs (see the counts above).`
+                    : activeFilters > 0
+                    ? 'Nothing matches these filters.'
+                    : period !== 'all'
+                    ? `No tasks ${periodHint(period)}.`
+                    : tab === 'waiting'
+                    ? 'Nothing waiting on you. 🌿'
+                    : 'No tasks here.'}
+                </Empty>
               ) : (
                 <TaskTable list={list} tab={tab} />
               )}
