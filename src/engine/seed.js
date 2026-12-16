@@ -73,7 +73,7 @@ export function seed() {
   const rand = rng(7);
   const pick = (arr) => arr[Math.floor(rand() * arr.length)];
 
-  s.verticals = [V('ldr', 'Delivery', 'DEL'), V('mkt', 'Marketing', 'MKT'), V('ops', 'Operations', 'OPS'), V('sal', 'Sales', 'SAL'), V('hr', 'HR', 'HR'), V('tec', 'Tech', 'TEC'), V('con', 'Content', 'CON'), V('fin', 'Finance', 'FIN')];
+  s.verticals = [V('ldr', 'Leadership', 'LDR'), V('mkt', 'Marketing', 'MKT'), V('ops', 'Operations', 'OPS'), V('sal', 'Sales', 'SAL'), V('hr', 'HR', 'HR'), V('tec', 'Tech', 'TEC'), V('con', 'Content', 'CON'), V('del', 'Delivery', 'DEL'), V('fin', 'Finance', 'FIN')];
   s.users = [
     U('selina', 'Selina Kapoor', 'founder', [vm('ldr', null, true), vm('mkt', null)], { title: 'Founder' }),
     U('ankit', 'Ankit Mehra', 'founder', [vm('ldr', null, true), vm('ops', null), vm('sal', null)], { title: 'Founder' }),

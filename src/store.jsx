@@ -46,8 +46,8 @@ function putFirstAsFounder(s, email, name) {
 function freshState(name, email) {
   const s = emptyState();
   s.verticals = [
-    ['ldr', 'Delivery', 'DEL'], ['mkt', 'Marketing', 'MKT'], ['sal', 'Sales', 'SAL'], ['ops', 'Operations', 'OPS'],
-    ['sho', 'Showrunners', 'SHO'], ['hr', 'HR', 'HR'], ['tec', 'Tech', 'TEC'], ['fin', 'Finance', 'FIN'],
+    ['ldr', 'Leadership', 'LDR'], ['mkt', 'Marketing', 'MKT'], ['sal', 'Sales', 'SAL'], ['ops', 'Operations', 'OPS'],
+    ['sho', 'Showrunners', 'SHO'], ['hr', 'HR', 'HR'], ['tec', 'Tech', 'TEC'], ['del', 'Delivery', 'DEL'], ['fin', 'Finance', 'FIN'],
   ].map(([id, n, key]) => ({ id, name: n, key }));
   s.roles = [{ id: 'hradmin', name: 'HR Admin', abilities: ['users', 'holidays', 'offboarding'] }];
   const id = uid('u');
